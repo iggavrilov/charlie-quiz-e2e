@@ -1,41 +1,62 @@
 # Charlie Quiz E2E
 
-Minimal Playwright and TypeScript scaffold for testing the Charlie registration quiz at `/uk/app/sign-up/long/charlie/age-range`.
+Playwright and TypeScript automation for the dynamic Charlie registration quiz on the All Right staging environment. The project navigates changing quiz variants adaptively and separates UI completion from deterministic verification of backend business effects.
 
-The test separates completion of the registration UI from verification of its business effects. Navigation must not depend on a fixed step count, order, URL, or visible text because the quiz is dynamic and may expose multiple simultaneous A/B-test variants.
+See [APPROACH.md](./APPROACH.md) for the full test strategy, A/B coverage model, CI/CD recommendations, risks, and findings from staging exploration.
 
-## Setup
+## Status
+
+Account creation verification is implemented. Trial lesson/request verification is pending confirmation of the supported backend contract and is intentionally not inferred from `/request-gotten` or `/app/dashboard`.
+
+## Architecture
+
+- `src/quiz/navigator.ts` reacts to visible inputs, choices, dialogs, and Continue controls without assuming a fixed route sequence.
+- `src/data/test-user.ts` creates a unique automation identity for every run.
+- `src/diagnostics/network-monitor.ts` records sanitized API diagnostics and captures successful account creation.
+- `src/api/business-verifier.ts` verifies that account creation returned a user ID.
+- `tests/registration.spec.ts` composes navigation, diagnostics, and deterministic assertions.
+
+## Repository structure
+
+```text
+charlie-quiz-e2e/
+├── src/
+│   ├── api/business-verifier.ts
+│   ├── data/test-user.ts
+│   ├── diagnostics/network-monitor.ts
+│   └── quiz/navigator.ts
+├── tests/registration.spec.ts
+├── .env.example
+├── APPROACH.md
+├── playwright.config.ts
+├── package.json
+└── tsconfig.json
+```
+
+## Prerequisites
+
+- Node.js and npm
+- Access to the staging environment
+- Private test phone and email values suitable for staging
+
+## Installation
 
 ```bash
 npm install
 npx playwright install chromium
 ```
 
-Copy `.env.example` to `.env` and provide values appropriate for the test environment. Never commit credentials or test-user data.
+## Environment configuration
 
-## Environment variables
+Copy `.env.example` to `.env` and provide private test values locally:
 
-- `CHARLIE_TEST_PHONE`: test phone placeholder
-- `CHARLIE_TEST_EMAIL`: base address used to generate unique plus-address aliases
-- `CHARLIE_BASE_URL`: target base URL; defaults to `https://stage.allright.com`
+```dotenv
+CHARLIE_BASE_URL=https://stage.allright.com
+CHARLIE_TEST_PHONE=
+CHARLIE_TEST_EMAIL=
+```
 
-## Test data
-
-Each run generates a unique automation-labelled child, parent, and plus-address email identity. The phone number is supplied through `CHARLIE_TEST_PHONE`, while the base email address is supplied through `CHARLIE_TEST_EMAIL`. No secrets, credentials, or real user details are committed to the repository.
-
-## Diagnostics
-
-The network monitor captures critical `/api/` responses with 5xx statuses and successful user-related API calls. It also captures the created user ID, when present, from a successful `POST /api/v1/users` JSON response. Only sanitized response metadata and the user ID are retained; authentication headers, cookies, tokens, request bodies, phone numbers, and email addresses are intentionally not logged.
-
-## Navigator strategy
-
-The navigator does not assume a fixed step count or route sequence. It reacts to the interaction currently visible on the page: known identity and contact fields are handled explicitly, while answer choices are selected conservatively within the main quiz content. Dialog choices prefer a parent-related option when one is identifiable. Unknown controls produce a screenshot and a diagnostic error instead of being clicked randomly.
-
-## Completion and verification
-
-The first real staging run completed the Charlie UI flow at `/uk/app/dashboard`. Both `/request-gotten` and `/app/dashboard` are recognized terminal UI states, but neither URL alone proves that the business outcome succeeded.
-
-Account creation is verified independently from a successful `POST /api/v1/users` response that returns a user ID. Trial lesson or request verification is intentionally pending clarification of the correct backend contract; no undocumented endpoint is assumed.
+`CHARLIE_TEST_EMAIL` is used as the base for a unique plus-address alias on each run. `.env` is ignored by Git and must not be committed.
 
 ## Commands
 
@@ -43,5 +64,25 @@ Account creation is verified independently from a successful `POST /api/v1/users
 npm test
 npm run test:headed
 npm run test:debug
+npm run report
+```
+
+## Current verification
+
+The test currently verifies that:
+
+- the adaptive UI flow reaches a recognized terminal state (`/request-gotten` or `/app/dashboard`);
+- no critical `/api/` 5xx response was observed; and
+- a successful `POST /api/v1/users` response returned a created user ID.
+
+Trial lesson/request verification is intentionally pending clarification of the supported backend contract. A terminal UI route alone is not treated as proof that a trial or request was created.
+
+## Diagnostics and artifacts
+
+On failure, Playwright retains a trace, screenshot, and video under `test-results/`. The test also produces sanitized interaction and API metadata. It does not log private contact data, request bodies, authorization headers, cookies, or tokens.
+
+Use the HTML report after a test run with:
+
+```bash
 npm run report
 ```
